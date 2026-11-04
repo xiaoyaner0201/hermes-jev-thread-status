@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68,<83"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hermes-jev-thread-status"
+version = "0.1.0"
+description = "Jev-powered Discord thread status titles for Hermes Agent"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.28,<0.29", "PyYAML>=6,<7"]
+
+[project.scripts]
+hermes-thread-status = "thread_status.cli:main"
+
+[project.entry-points."hermes_agent.plugins"]
+discord-thread-status = "thread_status:register"
+
+[tool.setuptools.packages.find]
+include = ["thread_status*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

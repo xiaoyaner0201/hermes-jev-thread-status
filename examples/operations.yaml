@@ -1,0 +1,30 @@
+# Installation/transport policy only. This is NOT the status vocabulary.
+# Safe shipped defaults: no observers, network requests, edits or archive writes.
+enabled: false
+title_updates: false
+jev_enabled: false
+normalize_metadata: false
+normalize_context: false  # Cache-only pre-dispatch context labels; independent of normalize_metadata.
+archive_enabled: false
+exclusive_archive_writer: false  # Assert only after any other archive writer is retired.
+enrollments: []
+enroll_parents: []  # At most 64 literal decimal parent-channel IDs; opt-in discovery.
+exclude_threads: []  # At most 512 IDs; never auto-enroll. Cannot overlap static enrollments.
+publishers: {}
+# Dynamic example (synthetic IDs only; keep shipped lists empty):
+# enroll_parents: ["323456789012345678"]
+# exclude_threads: ["523456789012345678"]
+# Only gateway-attested + GET-verified public/private threads under text/news parents.
+# Forum/media/unknown parents and type 10 are rejected. Dynamic keep_open is ALWAYS true.
+# Memory-only, 1024 idle-only LRU scopes; re-enroll on the next trusted event after restart.
+# See docs/DYNAMIC-ENROLLMENT.md for command cache requirements and diagnostics.
+# Explicit enrollment example (synthetic identifiers; do not use as production facts):
+# enrollments:
+#   - thread_id: "123456789012345678"
+#     guild_id: "223456789012345678"
+#     parent_id: "323456789012345678"
+#     task_id: "local-ledger-task-1"
+#     kind: task  # task / intake / chat; never infer kind from a title
+#     keep_open: true  # default true; must explicitly false for closure
+# publishers:
+#   cron-approved: "423456789012345678"  # exact bot/webhook author ID, not a token

@@ -1,0 +1,105 @@
+# Discord 状态词汇示例。
+# 所有未配置的消息开关默认 false，未配置的局部 trigger 默认 off。
+# auto_close 默认 false；command_list 默认空数组。
+# 以下三个 true 是本份配置的显式启用，不是程序默认值。
+auto_title: true  # 独立的会话业务标题判断；程序默认 false，不是视频标题。
+triggers:
+  user_message: true
+  tool_message: true
+  assistant_message: true
+
+prefixes:
+  - display: "[已暂停]"
+    description: "收到 /stop 且宿主确认当前执行已中断，等待后续继续；不代表外部任务全部停止。"
+    triggers:
+      command_list: ["/stop"]
+
+  - display: "[执行中]"
+    description: "正在处理新请求、调研、写代码、整理信息或拟文案；属于下列明确内容阶段时选更具体的状态。用户消息直设只表示接入处理。"
+    triggers:
+      user_message: direct
+      tool_message: jev
+      assistant_message: jev
+
+  - display: "[待执行]"
+    description: "任务已接下或排期，尚未实际启动。仅积累选题、安排日后制作或等待排期，也属于待执行。"
+    triggers:
+      assistant_message: jev
+
+  - display: "[生成中]"
+    description: "图片、视频片段、配音或音乐已实际提交生成，正在排队或生成；只有准备提示词或搭建流水线时不选此项。"
+    triggers:
+      tool_message: jev
+      assistant_message: jev
+
+  - display: "[制作中]"
+    description: "正在编排分镜、剪辑、字幕、配音混音、多语言版本、封面或成片质检；生成素材完成不代表成片交付。"
+    triggers:
+      tool_message: jev
+      assistant_message: jev
+
+  - display: "[需反馈]"
+    description: "下一步需要用户看成片、审阅X原帖或回复草稿、回答问题、确认取舍或亲自操作；助手内部审查不算。"
+    triggers:
+      assistant_message: jev
+
+  - display: "[待发布]"
+    description: "内容已经取得所需批准，但约定的平台或语言版本尚未全部发布，包括等待定时时间。尚待审片或审稿时应为需反馈。"
+    triggers:
+      assistant_message: jev
+
+  - display: "[发布中]"
+    description: "已获授权的内容正在上传、提交发布或核对发布结果；只提交了上传请求不能视为已发布，平台审核等待应为等外部。"
+    triggers:
+      tool_message: jev
+      assistant_message: jev
+
+  - display: "[已发布]"
+    description: "本区约定的所有平台和语言版本均已核实发布，链接和结果已交代，剩余跟进已交接。仅单平台完成、提交审核或上传成功不算。"
+    triggers:
+      assistant_message: jev
+    auto_close: true
+    auto_close_delay_seconds: 180
+
+  - display: "[待回复]"
+    description: "X互动的回复稿已经审定并交给用户，等待用户本人手动提交；交付草稿不等于发出回复。仍待审稿时应为需反馈。"
+    triggers:
+      assistant_message: jev
+
+  - display: "[待阅读]"
+    description: "单条资讯、X互动转报或运营日报已送达供用户查看，目前没有已接下的进一步任务。不得推断用户已读，也不因暂时无人回复而自动关闭。"
+    triggers:
+      assistant_message: jev
+
+  - display: "[等外部]"
+    description: "等待上游审核、平台审核、外部人员回应或其他外部条件；当前无需用户操作，也不是助手仍在计算。"
+    triggers:
+      tool_message: jev
+      assistant_message: jev
+
+  - display: "[已完成]"
+    description: "本区约定事项已完成并交代结果，没有未交接工作或必答问题。若约定包含发布，必须完成发布；单条资讯只有讨论或处理明确收口才算完成，不能用送达代替阅读。"
+    triggers:
+      assistant_message: jev
+    auto_close: true
+    auto_close_delay_seconds: 180
+
+  - display: "[已移交]"
+    description: "事项已交给明确的目标会话或负责人且对方确认接手，后续不依赖本区；单纯向用户交付待发送的X回复稿不是已移交。"
+    triggers:
+      assistant_message: jev
+    auto_close: true
+    auto_close_delay_seconds: 180
+
+  - display: "[已取消]"
+    description: "用户明确取消任务或停止跟进该资讯，必要的执行处置、话题停跟与资料保存已完成，没有本区负责的遗留工作；不是临时暂停。"
+    triggers:
+      assistant_message: jev
+    auto_close: true
+    auto_close_delay_seconds: 180
+
+  - display: "[待核实]"
+    description: "任务、生成或发布状态证据不足、冲突或结果未知，需要核实；不能将网络超时当失败，也不能盲目重发。"
+    triggers:
+      tool_message: jev
+      assistant_message: jev

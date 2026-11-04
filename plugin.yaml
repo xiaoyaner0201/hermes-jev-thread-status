@@ -1,0 +1,26 @@
+name: discord-thread-status
+version: 0.1.0
+description: "Jev-powered Discord thread status titles: [Running] -> [Needs feedback] -> [Done], auto-retitle, delayed archive"
+requires_hermes: ">=0.22.2"
+requires_env:
+  - name: TYPESAFE_API_KEY
+    description: TypeSafe API key for Jev status classification
+    url: https://typesafe.ai
+    secret: true
+provides_tools: []
+capabilities:
+  - llm.provider_override
+  - llm.model_override
+provides_hooks:
+  - pre_gateway_dispatch
+  - pre_llm_call
+  - post_gateway_admission
+  - post_tool_call
+  - post_llm_call
+  - on_interim_message
+  - agent_loop_stopped
+  - pre_command
+  - on_session_reset
+python_dependencies:
+  - "httpx>=0.28,<0.29"
+  - "PyYAML>=6,<7"

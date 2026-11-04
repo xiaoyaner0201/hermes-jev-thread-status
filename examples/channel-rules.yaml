@@ -1,0 +1,109 @@
+# 示例，不是生产配置；所有 ID 均为占位字符串，使用前由操作者替换。
+# channels 不授予登记资格；operations.enroll_parents/enrollments 单独配置。
+auto_title: true
+triggers:
+  user_message: true
+  tool_message: true
+  assistant_message: true
+prefixes:
+  - display: "[执行中]"
+    description: "正在处理本区请求。"
+    triggers: {user_message: direct, tool_message: jev, assistant_message: jev}
+  - display: "[需反馈]"
+    description: "需要用户审阅、回答或操作。"
+    triggers: {assistant_message: jev}
+  - display: "[已完成]"
+    description: "约定事项已收口并交代结果。"
+    triggers: {assistant_message: jev}
+  - display: "[已取消]"
+    description: "用户明确取消且善后完成。"
+    triggers: {assistant_message: jev}
+
+channels:
+  - name: "PR 跟踪"
+    parents: ["100000000000000001"]
+    auto_title: false  # 外部机器人按前缀复用业务标题，禁止自动改业务名。
+    prefixes:
+      - display: "[执行中]"
+        description: "正在调研或处理外部 PR。"
+        triggers: {user_message: direct, tool_message: jev, assistant_message: jev}
+      - display: "[等外部]"
+        description: "等待上游审核或外部回应，无需用户操作。"
+        triggers: {tool_message: jev, assistant_message: jev}
+      - display: "[需反馈]"
+        description: "需要用户回答、审阅或操作。"
+        triggers: {assistant_message: jev}
+      - display: "[已完成]"
+        description: "跟踪事项已核实收口。"
+        triggers: {assistant_message: jev}
+      - display: "[已取消]"
+        description: "用户明确停止跟踪并完成善后。"
+        triggers: {assistant_message: jev}
+
+  - name: "资讯（三个订阅频道）"
+    parents: ["100000000000000002", "100000000000000003", "100000000000000004"]
+    auto_title: false
+    prefixes:
+      - display: "[待阅读]"
+        description: "资讯已送达供查看；不推断已读，不自动关闭。"
+        triggers: {assistant_message: jev}
+      - display: "[执行中]"
+        description: "正在处理用户针对资讯接下的请求。"
+        triggers: {user_message: direct, tool_message: jev, assistant_message: jev}
+      - display: "[已完成]"
+        description: "讨论或处理已明确收口；送达不等于阅读。"
+        triggers: {assistant_message: jev}
+      - display: "[已取消]"
+        description: "用户明确停止此事项。"
+        triggers: {assistant_message: jev}
+      - display: "[长期跟踪]"
+        description: "保留持续观察，不因一次更新完成而关闭。"
+        triggers: {assistant_message: jev}
+
+  - name: "视频流水线"
+    parents: ["100000000000000005"]
+    auto_title: false  # 外部发布脚本拥有业务名字；插件不连接或修改它。
+    prefixes:
+      - display: "[执行中]"
+        description: "准备素材、脚本或提示词。"
+        triggers: {user_message: direct, tool_message: jev, assistant_message: jev}
+      - display: "[生成中]"
+        description: "素材已实际提交生成，仍在排队或生成。"
+        triggers: {tool_message: jev, assistant_message: jev}
+      - display: "[制作中]"
+        description: "正在剪辑、字幕、混音、封面或成片质检。"
+        triggers: {tool_message: jev, assistant_message: jev}
+      - display: "[需反馈]"
+        description: "等待用户审片或批准。"
+        triggers: {assistant_message: jev}
+      - display: "[待发布]"
+        description: "已批准，尚未完成约定平台和版本的发布。"
+        triggers: {assistant_message: jev}
+      - display: "[发布中]"
+        description: "正在上传、提交或核对发布结果。"
+        triggers: {tool_message: jev, assistant_message: jev}
+      - display: "[等外部]"
+        description: "等待平台审核等外部条件。"
+        triggers: {tool_message: jev, assistant_message: jev}
+      - display: "[已发布]"
+        description: "所有约定平台及版本均已核实发布并交代链接。"
+        triggers: {assistant_message: jev}
+      - display: "[已取消]"
+        description: "用户取消且善后完成。"
+        triggers: {assistant_message: jev}
+
+  - name: "聊天桥接"
+    parents: ["100000000000000006"]
+    auto_title: false
+    triggers: {}  # 替换整个顶层开关表；实际不管理，标签仍属可剥离集合。
+    prefixes:
+      - display: "[长期跟踪]"
+        description: "保留观察入口，不自动变更状态或关闭。"
+
+  - name: "创作入口"
+    parents: ["100000000000000007"]
+    auto_title: false
+    triggers: {}
+    prefixes:
+      - display: "[创作入口]"
+        description: "创作入口，不自动变更状态或关闭。"
