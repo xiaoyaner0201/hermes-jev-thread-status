@@ -1,91 +1,66 @@
-# hermes-jev-thread-status
+<div align="center">
 
-**English** · [简体中文](README.zh-CN.md)
+# 🏷️ hermes-jev-thread-status
 
-![A robot stamps Discord thread tickets RUNNING, NEEDS FEEDBACK and DONE; finished tickets slide into an ARCHIVE box](docs/images/banner.en.jpg)
+**Your Discord thread list becomes a task board: every thread Hermes works in carries a live status, `[Running]` → `[Needs feedback]` → `[Done]`, judged by TypeSafe Jev from what actually happened.**
 
-Jev-powered Discord thread status titles for [Hermes Agent](https://github.com/NousResearch/hermes-agent): `[Running]` → `[Needs feedback]` → `[Done]`, auto-retitle, delayed archive.
+English · [简体中文](README.zh-CN.md)
 
-The plugin watches the task threads Hermes works in and keeps a short status prefix at the front of each thread title, so a channel's thread list reads like a board. The status is classified by [TypeSafe Jev](https://typesafe.ai) from what actually happened in the turn: the user's request, tool results and the visible reply. Optionally, the main model also refreshes the business part of the title when the topic really changes, and a finished thread can be archived after a per-status delay. Telegram forum topics are supported too.
+![License](https://img.shields.io/badge/license-MIT-blue) ![Hermes](https://img.shields.io/badge/Hermes-v0.22.2-8A2BE2) ![Jev](https://img.shields.io/badge/classifier-TypeSafe%20Jev-0F9D9A) ![Discord](https://img.shields.io/badge/Discord-threads-5865F2) ![Telegram](https://img.shields.io/badge/Telegram-forum%20topics-26A5E4) ![Tests](https://img.shields.io/badge/tests-1078%20passed-2E8B57) ![Status](https://img.shields.io/badge/status-early-orange)
 
-```text
-#open-source
-├─ [Running] Fix reconnect rebinding in gateway
-├─ [Needs feedback] Docs: plugin catalog submission
-├─ [Waiting on external] PR review for streaming retries
-└─ [Done] Release notes v0.4
+</div>
+
+<p align="center"><img src="docs/images/banner.en.jpg" width="860" alt="A robot stamps Discord thread tickets RUNNING, NEEDS FEEDBACK and DONE; finished tickets slide into an ARCHIVE box"></p>
+
+---
+
+If you run [Hermes Agent](https://github.com/NousResearch/hermes-agent) in Discord, the work spreads across dozens of threads, and the channel list doesn't tell you which ones are still running, which are waiting on you and which are finished.
+
+This plugin keeps a short status at the front of every thread title, so the list itself answers that. A run in a demo server:
+
+<p align="center"><img src="docs/images/screenshot.en.png" width="860" alt="Discord sidebar with threads titled [Done], [Waiting on external], [Needs feedback], [Running], [Tracking] and [To read]. In the open thread a user asks for a catalog entry draft; the thread is renamed to [Running] when the request arrives and to [Needs feedback] after the reply asks the user to decide."></p>
+
+The request arrives and the thread turns `[Running]` at once. The reply ends by handing a decision back to the user, so Jev moves it to `[Needs feedback]`. Both renames show up in the thread as Discord records them. The words in brackets are yours to define.
+
+## ✨ Highlights
+
+- **🏷️ Your own statuses:** a YAML list of display text plus a one-line description. Each status says which events may select it: a new user message (set at once), a tool result or a reply (judged by Jev), or a literal command such as `/stop`.
+- **🧠 Judged by Jev, not the main model:** one small Jev request per batch picks a status from the allowed set, or `NO_CHANGE`. A change needs confidence ≥ 0.9; anything unclear keeps the old status.
+- **✏️ Titles that follow the topic (opt-in):**
+  - Jev only decides whether the title has gone stale.
+  - If it has, the main model writes the new name in a short fork of the live session, reusing its cached prompt prefix.
+  - A name you set by hand is never overwritten.
+- **🗄️ Careful archiving (opt-in):** a status can archive its thread after a delay. That takes two independent Jev judgements, a verified final message, no pending work and a quiet thread. Any new activity cancels it or reopens the thread.
+- **🧭 Rules per channel:** a PR channel can use `[Waiting on external]` while a news channel uses `[To read]` and `[Tracking]`.
+- **⏱️ Rate-limit aware:** Discord allows two thread renames per ten minutes. The plugin budgets them per thread, keeps only the latest state and retries later instead of hammering the API.
+- **💬 Telegram forum topics** run on the same engine (rename only).
+- **🔒 Off by default:** installing changes nothing until you enable it and list the channels it may manage.
+
+## 🗺️ How it works
+
+```mermaid
+flowchart LR
+    U["💬 user message"] -->|"direct"| S
+    T["🔧 tool results"] --> J
+    R["🤖 visible reply"] --> J
+    J["🧠 TypeSafe Jev<br/>pick a status or NO_CHANGE"] -->|"confidence ≥ 0.9"| S["status"]
+    S --> Q["⏱️ rename budget<br/>2 per 10 min, latest wins"]
+    Q --> D["🏷️ Discord thread title"]
+    J -. "title stale?" .-> F["✏️ main model, cached fork<br/>writes the new name"]
+    F --> Q
+    S -. "auto_close status" .-> A["🗄️ delayed archive<br/>double-checked, cancelled by activity"]
 ```
 
-<!-- A real Discord screenshot will replace the text sketch above. -->
+## 🚀 Quick start
 
-## What it does
-
-- **Status prefixes from your own vocabulary.** You define the statuses (display text plus a one-line description) in a YAML file. Each status says which events can select it: a new user message (`direct`, set immediately), a tool result or an assistant reply (`jev`, classified), or a literal command such as `/stop`.
-- **Classification by Jev, not by the main model.** One small Jev request per batch picks a status from the allowed set, or `NO_CHANGE`. A status change needs confidence ≥ 0.9; anything unclear keeps the previous status.
-- **Business titles that follow the topic (opt-in).** Jev only decides *whether* the title is stale. If it is, the main model writes the new name in a short fork of the live session that reuses the cached prompt prefix. Human renames are respected and never overwritten.
-- **Conservative archiving (opt-in).** A status can carry `auto_close: true` with a delay. Archiving requires two independent Jev judgements, a verified final message, no pending work, and nothing new in the thread before the timer fires. New activity cancels the candidate or reopens the thread.
-- **Per-channel rule sets.** Different parent channels can use different vocabularies, for example a PR-tracking channel with `[Waiting on external]` and a news channel with `[To read]`.
-- **Rate-limit aware.** Discord allows only a couple of thread renames per ten minutes. The plugin budgets renames per thread, coalesces to the latest state and retries later instead of spamming requests.
-- **Telegram forum topics** use the same engine (renaming only, no archiving).
-
-Everything is off by default. Installing the plugin changes nothing until you enable it and list which channels it may manage.
-
-## Requirements
-
-- Hermes Agent, v0.22.2 line. Developed and tested against commit `bf4cf32`. Read [Known limitations](#known-limitations) before running it on a newer release.
-- Python ≥ 3.11, `httpx>=0.28,<0.29`, `PyYAML>=6,<7`. Discord support uses the `discord.py` that Hermes already ships.
-- A TypeSafe API key in `TYPESAFE_API_KEY` for Jev classification.
-- The Discord bot needs *Manage Threads* in the channels it manages, to rename and archive threads.
-- POSIX (tested on macOS).
-
-## Install
+**1. Install and store the Jev key**
 
 ```bash
 hermes plugins install xiaoyaner0201/hermes-jev-thread-status
-```
-
-You can also clone it into your plugins directory as a directory plugin (entry point: root `plugin.yaml` + `register(ctx)`). The wheel exposes a `hermes_agent.plugins` entry point as well.
-
-Store the Jev key with the profile's other secrets:
-
-```bash
 hermes config set TYPESAFE_API_KEY <your-key>
 ```
 
-## Configure
-
-1. Copy [`examples/discord.yaml`](examples/discord.yaml) and edit the statuses. [`examples/channel-rules.yaml`](examples/channel-rules.yaml) shows per-channel rule sets.
-2. Enable the plugin and point it at the vocabulary file:
-
-```yaml
-plugins:
-  enabled: [discord-thread-status]
-  entries:
-    discord-thread-status:
-      settings:
-        vocabulary_file: /absolute/path/to/discord.yaml
-        operations:
-          enabled: true
-          title_updates: true          # allow renaming threads
-          jev_enabled: true            # send minimal, redacted turn evidence to Jev
-          enroll_parents: ["<parent channel id>"]   # threads under these channels are managed
-          exclude_threads: []
-          archive_enabled: false       # keep archiving off until you trust the statuses
-          normalize_context: false     # optional: strip status prefixes before the session context is built
-          telegram:
-            enabled: false
-```
-
-3. Restart the gateway and start a new session. The vocabulary is injected once into the frozen system prompt, so existing sessions keep their old prompt.
-
-Check your files offline (no network, no secrets read):
-
-```bash
-hermes thread-status validate --config /absolute/path/to/discord.yaml
-hermes thread-status doctor --config /absolute/path/to/discord.yaml --operations /absolute/path/to/operations.yaml
-```
-
-A minimal vocabulary:
+**2. Write your statuses** (copy [`examples/discord.yaml`](examples/discord.yaml) and edit it)
 
 ```yaml
 auto_title: true
@@ -104,42 +79,92 @@ prefixes:
     auto_close_delay_seconds: 180
 ```
 
-## What leaves your machine
+**3. Turn it on for your channels** in `config.yaml`
 
-- **Jev (api.typesafe.ai).** When `jev_enabled` is true, each classification sends a bounded excerpt of the current turn (the user's request, the related tool batch, the visible reply, the previous status) with your `TYPESAFE_API_KEY`. Bearer tokens, `key=value` secrets and e-mail addresses are redacted on a best-effort basis; this is not a secret scanner. No retries, 12 s deadline, 64 KiB response cap, proxy environment and redirects ignored.
-- **Your main model provider.** Title generation runs as a fork of the live session on the provider route that session already uses. It replays the session's prefix (that is what makes it cache-friendly) plus one short instruction. Nothing is written to the session transcript.
-- **Discord / Telegram.** Thread name reads and edits, and archive/unarchive if enabled.
-- **Local state.** A small SQLite database and `status.json` under `<HERMES_HOME>/plugin_data/discord-thread-status/`.
+```yaml
+plugins:
+  enabled: [discord-thread-status]
+  entries:
+    discord-thread-status:
+      settings:
+        vocabulary_file: /absolute/path/to/discord.yaml
+        operations:
+          enabled: true
+          title_updates: true
+          jev_enabled: true
+          enroll_parents: ["<parent channel id>"]   # threads under these channels are managed
+          archive_enabled: false                    # turn on once you trust the statuses
+```
 
-## Known limitations
+**4. Restart the gateway and start a new session.** The statuses go into the frozen system prompt once, so existing sessions keep their old prompt.
 
-The plugin reaches into Hermes internals in three places. Each one is pinned and fails closed, but none is a public plugin API, so a Hermes upgrade can switch the affected feature off until the plugin is updated:
+> [!TIP]
+> Check your files offline first. Neither command touches the network or reads secrets.
+> ```bash
+> hermes thread-status validate --config /absolute/path/to/discord.yaml
+> hermes thread-status doctor --config /absolute/path/to/discord.yaml --operations /absolute/path/to/operations.yaml
+> ```
 
-1. **Reload / reconnect recovery** reads the gateway's internal runner and adapter objects so the plugin can rebind after a hot plugin reload. It checks SHA-256 fingerprints of four host source files and does nothing if they differ (they differ on v0.22.7). Cold-start wiring is unaffected.
-2. **Title generation** uses the host's internal cache-parity fork (`agent.background_review.build_cache_parity_fork` and related helpers) so the main model can name the thread on the cached prefix. Signatures and internal names are checked at load; on a mismatch `auto_title` turns off and status prefixes keep working.
-3. **Jev key lookup** reads `TYPESAFE_API_KEY` through `agent.secret_scope` helpers, binding the plugin's own profile under multi-profile setups. That path also uses an internal launch-profile helper.
+The Discord bot needs **Manage Threads** in those channels. [`examples/channel-rules.yaml`](examples/channel-rules.yaml) shows different statuses per channel, and [`examples/operations.yaml`](examples/operations.yaml) lists every switch.
 
-Other limits:
+## ⚙️ Requirements
 
-- Hermes does not yet report a final-delivery receipt for its own replies, so automatic archiving of those threads stays off. Archiving works for messages reported through the trusted publisher API.
-- Follow-up messages sent while a session is busy are not classified; they only cancel stale decisions.
-- Classification quality depends on your status descriptions. Real Jev accuracy, Discord rate limits under load and cache hit rates are not measured by the test suite.
-- Telegram support has been exercised only against a synthetic peer.
+| | |
+|---|---|
+| Hermes Agent | v0.22.2 line, developed and tested on `bf4cf32` (tag [`hermes-v0.22.2`](https://github.com/xiaoyaner0201/hermes-jev-thread-status/releases/tag/hermes-v0.22.2)) |
+| Python | ≥ 3.11 with `httpx>=0.28,<0.29` and `PyYAML>=6,<7`; Discord uses the `discord.py` that ships with Hermes |
+| Jev | a TypeSafe API key in `TYPESAFE_API_KEY` |
+| OS | POSIX, tested on macOS |
 
-Details: [docs/REQUIRED-HOST-SEAMS.md](docs/REQUIRED-HOST-SEAMS.md) (the public hooks that would remove these couplings), [docs/CACHE-PARITY-FORK.md](docs/CACHE-PARITY-FORK.md), [docs/RELOAD-RECOVERY.md](docs/RELOAD-RECOVERY.md), [docs/COVERAGE.md](docs/COVERAGE.md).
+## 🔍 What leaves your machine
 
-## Development
+| Destination | What is sent |
+|---|---|
+| **Jev** (api.typesafe.ai) | With `jev_enabled` on: a bounded excerpt of the current turn (request, related tool batch, visible reply, previous status). Bearer tokens, `key=value` secrets and e-mail addresses are redacted on a best-effort basis; this is not a secret scanner. 12 s deadline, no retries, 64 KiB response cap, proxies and redirects ignored. |
+| **Your model provider** | Title generation forks the live session on the route it already uses: the cached prefix plus one short instruction. Nothing is written to the transcript. |
+| **Discord / Telegram** | Thread name reads and edits; archive and unarchive if enabled. |
+| **Local disk** | A small SQLite database and `status.json` under `<HERMES_HOME>/plugin_data/discord-thread-status/`. |
+
+## ⚠️ Known limitations
+
+> [!WARNING]
+> Three features reach into Hermes internals. Each is pinned and fails closed, but none is a public plugin API, so a Hermes upgrade can switch that feature off until the plugin catches up. Status prefixes keep working.
+
+1. **Reload and reconnect recovery** reads the gateway's runner and adapter objects so the plugin can rebind after a hot reload. It checks SHA-256 fingerprints of four host files and stands down when they differ (they do on v0.22.7). Cold starts are unaffected.
+2. **Title generation** uses the host's cache-parity fork (`agent.background_review.build_cache_parity_fork` and helpers). Signatures are checked at load; on a mismatch `auto_title` turns off.
+3. **Jev key lookup** reads `TYPESAFE_API_KEY` through `agent.secret_scope`, so each profile in a multi-profile gateway uses its own key.
+
+Also:
+
+- Hermes does not yet report a delivery receipt for its own replies, so those threads are not archived automatically. Messages reported through the trusted publisher API are.
+- Messages sent while a session is busy are not classified; they only cancel stale decisions.
+- How well statuses are picked depends on your descriptions. Real Jev accuracy, Discord rate limits under load and cache hit rates are not measured by the tests.
+- Telegram has only been exercised against a synthetic peer.
+
+[docs/REQUIRED-HOST-SEAMS.md](docs/REQUIRED-HOST-SEAMS.md) lists the public hooks that would remove these couplings.
+
+## 🧪 Tests
 
 ```bash
 "$HERMES_PYTHON" scripts/test.py --host "$HERMES_SOURCE"   # full suite against a Hermes checkout at bf4cf32
-"$HERMES_PYTHON" scripts/test.py                            # library tests only; host tests are skipped
-"$HERMES_PYTHON" scripts/package.py                         # build and verify the wheel in .artifacts/
+"$HERMES_PYTHON" scripts/test.py                            # library tests only
+"$HERMES_PYTHON" scripts/package.py                         # build and verify the wheel
 ```
 
-The test runner builds a clean environment (task-local `HOME`, `HERMES_HOME` and `TMPDIR`), allows loopback networking only and never uses real keys. Host tests start a real `python -m gateway.run` with the real `discord.py` SDK against a synthetic local Discord and model provider.
+1078 tests pass on `bf4cf32`. The runner uses a task-local `HOME`, `HERMES_HOME` and `TMPDIR`, allows loopback networking only and never reads real keys. Host tests start a real `python -m gateway.run` with the real `discord.py` against a synthetic local Discord and model provider.
 
-More docs (mostly in Chinese): [behaviour details](docs/BEHAVIOR.zh-CN.md), [triggers](docs/TRIGGERS.md), [closure](docs/CLOSURE.md), [channel rules](docs/CHANNEL-RULES.md), [dynamic enrollment](docs/DYNAMIC-ENROLLMENT.md), [session titles](docs/SESSION-TITLES.md), [context normalization](docs/CONTEXT-NORMALIZATION.md), [Telegram](docs/TELEGRAM.md), [provenance](docs/PROVENANCE.md).
+## 📁 Layout
 
-## License
+```text
+thread_status/   the plugin: engine, Jev client, rename scheduler, archiving, Telegram, CLI
+examples/        statuses, per-channel rules, operations switches
+docs/            design notes (mostly Chinese) and the host hooks this plugin needs
+scripts/         test runner, packaging, synthetic Discord for host tests
+tests/           70 test modules
+```
 
-MIT. See [LICENSE](LICENSE).
+More reading: [behaviour details](docs/BEHAVIOR.zh-CN.md) · [triggers](docs/TRIGGERS.md) · [archiving](docs/CLOSURE.md) · [channel rules](docs/CHANNEL-RULES.md) · [dynamic enrollment](docs/DYNAMIC-ENROLLMENT.md) · [session titles](docs/SESSION-TITLES.md) · [cache-parity fork](docs/CACHE-PARITY-FORK.md) · [reload recovery](docs/RELOAD-RECOVERY.md) · [Telegram](docs/TELEGRAM.md) · [coverage](docs/COVERAGE.md)
+
+## 📄 License
+
+[MIT](LICENSE)
