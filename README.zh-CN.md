@@ -2,6 +2,8 @@
 
 [English](README.md) · **简体中文**
 
+![小机器人给子区单据盖章：执行中、需反馈、已完成，完成的单据滑进归档箱](docs/images/banner.zh-CN.jpg)
+
 给 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 用的 Discord 子区状态标题插件，由 Jev 判断状态：`[执行中]` → `[需反馈]` → `[已完成]`，标题随话题自动更新，完成后延迟归档。
 
 插件盯着 Hermes 干活的任务子区，在每个子区标题前面维护一个简短的状态前缀，频道里的子区列表看起来就像一块看板。状态由 [TypeSafe Jev](https://typesafe.ai) 根据这一轮实际发生的事情判断：用户的请求、工具结果和可见回复。可选地，话题真的变了时由主模型顺手刷新标题的业务部分；完成的子区可以按状态设定的延迟自动归档。也支持 Telegram 论坛话题。

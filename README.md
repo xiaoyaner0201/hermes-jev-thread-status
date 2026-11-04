@@ -2,6 +2,8 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
+![A robot stamps Discord thread tickets RUNNING, NEEDS FEEDBACK and DONE; finished tickets slide into an ARCHIVE box](docs/images/banner.en.jpg)
+
 Jev-powered Discord thread status titles for [Hermes Agent](https://github.com/NousResearch/hermes-agent): `[Running]` → `[Needs feedback]` → `[Done]`, auto-retitle, delayed archive.
 
 The plugin watches the task threads Hermes works in and keeps a short status prefix at the front of each thread title, so a channel's thread list reads like a board. The status is classified by [TypeSafe Jev](https://typesafe.ai) from what actually happened in the turn: the user's request, tool results and the visible reply. Optionally, the main model also refreshes the business part of the title when the topic really changes, and a finished thread can be archived after a per-status delay. Telegram forum topics are supported too.
