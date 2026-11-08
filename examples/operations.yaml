@@ -5,6 +5,9 @@ title_updates: false
 jev_enabled: false
 normalize_metadata: false
 normalize_context: false  # Cache-only pre-dispatch context labels; independent of normalize_metadata.
+# Trusted kickoff binding is opt-in: leave both values empty to disable it.
+kickoff_trusted_user_id: ""
+kickoff_plugin_id: ""
 archive_enabled: false
 exclusive_archive_writer: false  # Assert only after any other archive writer is retired.
 enrollments: []

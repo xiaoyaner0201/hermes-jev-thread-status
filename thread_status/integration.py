@@ -26,7 +26,7 @@ HOOKS = ('post_gateway_admission', 'post_tool_call', 'post_llm_call', 'on_interi
          'agent_loop_stopped', 'pre_command', 'on_session_reset', 'pre_llm_call')
 GAPS = {
     'busy_admission': 'run_inbound.py::_hm_handle_running_session_message and base adapter queues bypass post_gateway_admission; SDK cancels only',
-    'turn_route': 'cold and reused gateway turns bind raw source + context-bound actual agent session/turn/task/key; empty raw ID accepted only with corroboration; busy immediate admission remains unavailable',
+    'turn_route': 'cold and reused gateway turns bind raw source + context-bound actual agent session/turn/task/key; kickoff-only loop-scoped ticket uses an opaque claim after native turn binding and verified enrollment. Busy kickoff origins are held without dispatch; a concurrent arrival during host authorization may still make outcome indeterminate and is held without retry',
     'session_retitle': 'SessionDB.set_auto_title supports only untitled/derived -> llm once; repeated automatic semantic retitle requires provenance-safe expected-title CAS; user setter is NOT used',
     'general_automatic_titles': 'CLI/TUI and non-Discord automatic hooks NOT connected; NativeTitles helper alone is not general automatic integration',
     'title_route': 'Pinned host-internal cache-parity fork of exact weak-bound live parent; no PluginLlm/oneshot/routed fallback. Custom TLS/extra_headers are still re-read by bound base_url; upgrade ABI must be reverified',
@@ -35,8 +35,8 @@ GAPS = {
     'command_effect': 'confirmed stop_command/stop_command_handler selects canonical bare /stop; argument-qualified precedence unknown; pending/background-only/noop are not confirmed effects',
     'background_work': 'native scoped gateway/process/delegate/interaction facts exist, but connector is NOT installed; scoped facts callback may be supplied by owned publisher; unknown owned external work blocks closure',
     'cache_key': 'opt-in normalize_context strips verified scoped thread prefixes before gateway pin/signature; cache misses/display aliases fail open. Explicit keys preserved; no generated-key repair or cache-hit guarantee',
-    'external_publishers': 'Publisher.delivered API implemented; external publisher consumers and other title writers NOT connected',
-    'old_writer': 'no archive-writer handover asserted; exclusive_archive_writer defaults false',
+    'external_publishers': 'Publisher.delivered API implemented; cron/n8n consumers and existing title writers NOT connected',
+    'old_writer': 'no production writer handover performed; exclusive_archive_writer defaults false',
 }
 
 
@@ -450,6 +450,71 @@ class Runtime(ReloadRecovery, EnrollmentBridge, ContextHooks, ContextNormalizati
         # Scheduling coroutine creation on the owning loop avoids unbounded host callback tasks.
         self.post(self._enqueue_admission, bounded_source, session_key, str(message_id), text[:8000])
         return None
+
+    async def _admit_kickoff(self, route, session_id, turn_id):
+        ticket = route[0]['KICKOFF']
+        try:
+            await self._admit_kickoff_inner(route, session_id, turn_id)
+        finally:
+            ticket.ready.set()
+
+    async def _admit_kickoff_inner(self, route, session_id, turn_id):
+        """Commit only after the gateway dispatch actually returned success."""
+        from .engine import Event
+        from .jev import minimize
+        data, _ = route
+        ticket = data['KICKOFF']
+        try:
+            await asyncio.wait_for(ticket.done.wait(), 15)
+        except asyncio.TimeoutError:
+            ticket.failed = True
+            return
+        if (ticket.failed or not ticket.dispatched or ticket.runtime_ref() is not self
+                or self.closed or self.saturated or not self.consumer):
+            return
+        agent = data['AGENT_REF']()
+        if (agent is None or getattr(agent, 'session_id', None) != session_id
+                or getattr(agent, '_current_turn_id', None) != turn_id
+                or getattr(agent, '_gateway_session_key', None) != ticket.key):
+            return
+        source = {'thread_id': ticket.thread, 'chat_type': 'thread',
+                  'scope_id': ticket.guild, 'user_id': ticket.user}
+        scope = await self._ensure_enrolled(source)
+        if (not scope or (ticket.parent and scope.parent != ticket.parent)
+                or ticket.guild != scope.guild or self.closed or self.saturated
+                or data['AGENT_REF']() is not agent
+                or getattr(agent, 'session_id', None) != session_id
+                or getattr(agent, '_current_turn_id', None) != turn_id
+                or getattr(agent, '_gateway_session_key', None) != ticket.key):
+            return
+        # A real human turn or stop invalidates this in-flight synthetic opener.
+        if (ticket.thread in self.consumer.stopped
+                or self.admitting.get(ticket.thread) is not None
+                or self.admission_tokens.get(ticket.thread) is not None
+                or (ticket.baseline is not None and
+                    self.consumer.generations.get(ticket.thread) != ticket.baseline)
+                or (ticket.baseline is None and
+                    any(key[0] == ticket.thread for key in self.admissions))):
+            return
+        generation = self._observe_human(ticket.thread, ticket.claim)
+        evidence = minimize(ticket.content)
+        event = Event(ticket.thread, 'user_message', ticket.claim, generation,
+                      evidence['text'], defer_semantic=True, redacted=evidence['redacted'],
+                      truncated=evidence['truncated'])
+        self.openers[ticket.thread] = event
+        if not self.consumer.submit(event):
+            self.openers.pop(ticket.thread, None)
+            return
+        self.admissions[(ticket.thread, ticket.claim)] = generation
+        self.sessions[ticket.key] = ticket.thread
+        while len(self.admissions) > 1024:
+            self.admissions.popitem(last=False)
+        while len(self.sessions) > 256:
+            self.sessions.popitem(last=False)
+        ticket.admitted = True
+        self.diagnostics['trusted_kickoff_admission'] += 1
+        self._bind_context(route, session_id, turn_id)
+        self._save_report()
 
     def _enqueue_admission(self, source, session_key, message_id, text):
         # A single tracked bounded admission job per thread; fresh input invalidates old state now.

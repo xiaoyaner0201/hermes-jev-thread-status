@@ -34,7 +34,7 @@ The request arrives and the thread turns `[Running]` at once. The reply ends by 
 - **🧭 Rules per channel:** a PR channel can use `[Waiting on external]` while a news channel uses `[To read]` and `[Tracking]`.
 - **⏱️ Rate-limit aware:** Discord allows two thread renames per ten minutes. The plugin budgets them per thread, keeps only the latest state and retries later instead of hammering the API.
 - **💬 Telegram forum topics** run on the same engine (rename only).
-- **🔒 Off by default:** installing changes nothing until you enable it and list the channels it may manage.
+- **🔒 Off by default:** installing changes nothing until you enable it and list the channels it may manage. Trusted kickoff binding is also opt-in and requires an explicit sender ID and plugin ID.
 
 ## 🗺️ How it works
 
@@ -93,6 +93,8 @@ plugins:
           title_updates: true
           jev_enabled: true
           enroll_parents: ["<parent channel id>"]   # threads under these channels are managed
+          kickoff_trusted_user_id: "<trusted Discord user id>"  # optional; empty disables kickoff binding
+          kickoff_plugin_id: "<trusted kickoff plugin id>"       # optional; pair with the sender ID
           archive_enabled: false                    # turn on once you trust the statuses
 ```
 

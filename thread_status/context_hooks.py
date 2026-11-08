@@ -1,7 +1,60 @@
-"""Read-only native task context binding. No get_session_env/env fallback authority."""
+"""Read-only native task context binding and trusted kickoff capability."""
 from contextvars import ContextVar, copy_context
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import asyncio
+import secrets
+from weakref import ref
+
+# Only the kickoff plugin's gateway-loop dispatch scope sets this capability. It is
+# task-local, one-shot, and never serialized into model text or a Discord message ID.
+KICKOFF = ContextVar('thread_status_trusted_kickoff', default=None)
+
+@dataclass
+class KickoffTicket:
+    runtime_ref: object
+    key: str
+    thread: str
+    guild: str
+    parent: str
+    user: str
+    content: str
+    claim: str = field(default_factory=lambda: 'kickoff:' + secrets.token_hex(16))
+    dispatched: bool = False
+    failed: bool = False
+    enrollment_started: bool = False
+    bound_turn: object = None
+    baseline: object = None
+    done: object = None
+    ready: object = None
+    admitted: bool = False
+
+    def __post_init__(self):
+        self.done = asyncio.Event()
+        self.ready = asyncio.Event()
+
+
+def issue_kickoff(runtime, source, key, content):
+    """Issue only for an explicitly scoped, live kickoff dispatch on the gateway loop."""
+    if (runtime.closed or not runtime.consumer or not runtime.operations.enabled
+            or runtime.loop is not asyncio.get_running_loop()):
+        return None
+    from .operations import discord_id
+    try:
+        thread = discord_id(source.thread_id)
+        guild = discord_id(source.scope_id)
+        parent = discord_id(source.parent_chat_id) if source.parent_chat_id else ''
+        user = discord_id(source.user_id)
+    except (ValueError, AttributeError):
+        return None
+    if (source.platform.value != 'discord' or source.chat_type != 'thread'
+            or str(source.chat_id) != thread or user != runtime.operations.kickoff_trusted_user_id
+            or not runtime.operations.kickoff_trusted_user_id
+            or not isinstance(content, str) or not content.strip()):
+        return None
+    return KickoffTicket(ref(runtime), key, thread, guild, parent, user, content,
+                         baseline=runtime.consumer.generations.get(thread))
+
 
 
 @dataclass(frozen=True)
@@ -35,7 +88,19 @@ def task_route(home, session_id, turn_id, task_id='', history=None, *, capture=T
     data = {name: values.get('HERMES_SESSION_' + name) for name in names}
     # SESSION_KEY is named HERMES_SESSION_KEY, not HERMES_SESSION_SESSION_KEY.
     data['SESSION_KEY'] = values.get('HERMES_SESSION_KEY')
-    if (any(type(value) is not str for value in data.values())
+    ticket = KICKOFF.get()
+    if (ticket is not None and ticket.runtime_ref() is not None
+            and ticket.key == data['SESSION_KEY'] and ticket.thread == data['THREAD_ID']
+            and ticket.guild == data['SCOPE_ID'] and ticket.user == data['USER_ID']
+            and (not ticket.parent or ticket.parent == data['PARENT_CHAT_ID'])
+            and data['MESSAGE_ID'] == ''):
+        data['KICKOFF'] = ticket
+        data['CLAIM'] = ticket.claim
+    else:
+        if ticket is not None:
+            return None
+        data['CLAIM'] = data['MESSAGE_ID']
+    if (any(type(value) is not str for name, value in data.items() if name != 'KICKOFF')
             or (data['ID'] and data['ID'] != session_id) or not data['SESSION_KEY']):
         return None
     if data['PLATFORM'] == 'telegram':
@@ -45,6 +110,10 @@ def task_route(home, session_id, turn_id, task_id='', history=None, *, capture=T
     elif (data['PLATFORM'] != 'discord' or data['CHAT_TYPE'] != 'thread' or not data['SCOPE_ID']
           or not data['THREAD_ID'] or data['CHAT_ID'] != data['THREAD_ID']):
         return None
+    if data.get('KICKOFF') is not None:
+        ticket = data['KICKOFF']
+        if ticket.bound_turn is not None and ticket.bound_turn != (session_id, turn_id):
+            return None
     agent = get_active_subagent_parent()
     # Empty raw ID is normal on reuse; only the actual context-bound agent can
     # corroborate it. Never consult env, a global agent or a matching body.
@@ -91,6 +160,11 @@ class ContextHooks:
             return None
         route = task_route(self.home, session_id, turn_id, task_id)
         if route and route[0]['PLATFORM'] == getattr(self, 'platform', 'discord'):
+            ticket = route[0].get('KICKOFF')
+            if ticket is not None:
+                if ticket.runtime_ref() is not self or ticket.bound_turn not in (None, (session_id, turn_id)):
+                    return None
+                ticket.bound_turn = (session_id, turn_id)
             self.post(self._bind_context, route, session_id, turn_id)
         else:
             self.diagnostics['native_context_rejected'] += 1
@@ -100,12 +174,21 @@ class ContextHooks:
         from dataclasses import replace
         data, context = route
         thread = data['THREAD_ID']
+        ticket = data.get('KICKOFF')
+        if ticket is not None:
+            if ticket.runtime_ref() is not self or ticket.failed:
+                return
+            if not ticket.admitted:
+                if not ticket.enrollment_started and not ticket.ready.is_set():
+                    ticket.enrollment_started = True
+                    self._spawn_enrollment(self._admit_kickoff, route, session_id, turn_id)
+                return
         scope = self.scopes.get(thread)
         if scope is None and (self.operations.enroll_parents or getattr(self, 'platform', 'discord') == 'telegram'):
             self._queue_context(route, self._bind_context, (session_id, turn_id))
             return
         if (scope and self.sessions.get(data['SESSION_KEY']) == thread
-                and (thread, data['MESSAGE_ID']) not in self.admissions):
+                and (thread, data['CLAIM']) not in self.admissions):
             # Identity GET may still be in flight; retain one latest source-bound
             # prologue, never a body-matched or near-time association.
             self.pending_bindings[thread] = (route, session_id, turn_id)
@@ -113,11 +196,11 @@ class ContextHooks:
         if (scope is None or data['SCOPE_ID'] != scope.guild
                 or (data['PARENT_CHAT_ID'] and data['PARENT_CHAT_ID'] != scope.parent)
                 or self.sessions.get(data['SESSION_KEY']) != thread
-                or self.admissions.get((thread, data['MESSAGE_ID'])) != self.consumer.generations[thread]
+                or self.admissions.get((thread, data['CLAIM'])) != self.consumer.generations[thread]
                 or thread in self.consumer.stopped):
             self.diagnostics['native_scope_rejected'] += 1
             return
-        claim = (thread, data['MESSAGE_ID'])
+        claim = (thread, data['CLAIM'])
         if self.admission_turns.get(claim, turn_id) != turn_id:
             self.diagnostics['reused_admission_turn_rejected'] += 1
             return
@@ -138,7 +221,7 @@ class ContextHooks:
         if not data['ID']:
             self.diagnostics['native_empty_raw_id_bound'] += 1
         opener = self.openers.pop(thread, None)
-        if opener and opener.id == data['MESSAGE_ID'] and opener.generation == self.consumer.generations[thread]:
+        if opener and opener.id == data['CLAIM'] and opener.generation == self.consumer.generations[thread]:
             self.consumer.submit(replace(opener, session_id=session_id, turn_id=turn_id,
                                          context=context, defer_semantic=False))
 
@@ -151,9 +234,27 @@ class ContextHooks:
         self.post(self._context_output, route, session_id, turn_id, kind, identity, body[:8000], phase,
                   len(body) > 8000)
 
+    async def _kickoff_output_after_admission(self, ticket, route, args):
+        try:
+            await asyncio.wait_for(ticket.ready.wait(), 20)
+        except asyncio.TimeoutError:
+            return
+        if ticket.admitted and ticket.runtime_ref() is self and not self.closed:
+            self._context_output(route, *args)
+
     def _context_output(self, route, session_id, turn_id, kind, identity, body, phase, truncated):
         from .engine import Event
         data, context = route
+        ticket = data.get('KICKOFF')
+        if ticket is not None:
+            if ticket.runtime_ref() is not self or ticket.failed or ticket.bound_turn != (session_id, turn_id):
+                return
+            if not ticket.ready.is_set():
+                self._spawn_enrollment(self._kickoff_output_after_admission, ticket, route,
+                                       (session_id, turn_id, kind, identity, body, phase, truncated))
+                return
+            if not ticket.admitted:
+                return
         thread = data['THREAD_ID']
         scope = self.scopes.get(thread)
         if scope is None and (self.operations.enroll_parents or getattr(self, 'platform', 'discord') == 'telegram'):
@@ -182,8 +283,8 @@ class ContextHooks:
         if (scope is None or data['SCOPE_ID'] != scope.guild
                 or (data['PARENT_CHAT_ID'] and data['PARENT_CHAT_ID'] != scope.parent)
                 or self.sessions.get(data['SESSION_KEY']) != thread
-                or self.admissions.get((thread, data['MESSAGE_ID'])) != self.consumer.generations.get(thread)
-                or self.admission_turns.get((thread, data['MESSAGE_ID'])) != turn_id
+                or self.admissions.get((thread, data['CLAIM'])) != self.consumer.generations.get(thread)
+                or self.admission_turns.get((thread, data['CLAIM'])) != turn_id
                 or binding is None or binding[0] != thread):
             self.diagnostics['native_output_unbound'] += 1
             return

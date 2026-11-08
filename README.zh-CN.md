@@ -41,7 +41,7 @@
 - **🧭 每个频道一套规则**：PR 频道用 `[等外部]`，资讯频道用 `[待阅读]` 和 `[长期跟踪]`
 - **⏱️ 照顾限流**：Discord 每个子区十分钟只能改名两次。插件按子区记账，只保留最新状态，晚点再写，不狂刷接口
 - **💬 Telegram 论坛话题** 用同一套引擎（只改名）
-- **🔒 默认关闭**：装上之后什么都不会变，直到你启用并列出它能管理的频道
+- **🔒 默认关闭**：装上之后什么都不会变，直到你启用并列出它能管理的频道；可信 kickoff 绑定也默认关闭，必须明确配置发送者 ID 和插件 ID。
 
 ## 🗺️ 工作原理
 
@@ -100,6 +100,8 @@ plugins:
           title_updates: true
           jev_enabled: true
           enroll_parents: ["<父频道 ID>"]   # 这些频道下的子区由插件管理
+          kickoff_trusted_user_id: "<可信 Discord 用户 ID>"  # 可选；留空即关闭 kickoff 绑定
+          kickoff_plugin_id: "<可信 kickoff 插件 ID>"        # 可选；与发送者 ID 配套
           archive_enabled: false           # 先看状态靠不靠谱，再打开归档
 ```
 

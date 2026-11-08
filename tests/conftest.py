@@ -1,6 +1,23 @@
 """Tests may open loopback peers only; never a real external model or bot socket."""
+import os
 import socket
 import pytest
+
+
+def pytest_configure(config):
+    # Host imports (run_agent/gateway.run) invoke hermes_bootstrap, which may
+    # re-exec this pytest process in PM's store Python (-I strips PYTHONPATH).
+    # Tests use the explicit host venv and must never trigger an install/update.
+    config._thread_status_previous_lazy_installs = os.environ.get('HERMES_DISABLE_LAZY_INSTALLS')
+    os.environ['HERMES_DISABLE_LAZY_INSTALLS'] = '1'
+
+
+def pytest_unconfigure(config):
+    previous = getattr(config, '_thread_status_previous_lazy_installs', None)
+    if previous is None:
+        os.environ.pop('HERMES_DISABLE_LAZY_INSTALLS', None)
+    else:
+        os.environ['HERMES_DISABLE_LAZY_INSTALLS'] = previous
 
 
 @pytest.fixture

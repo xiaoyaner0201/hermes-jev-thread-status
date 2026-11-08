@@ -18,6 +18,8 @@ class Operations:
     enroll_parents: frozenset = frozenset()
     exclude_threads: frozenset = frozenset()
     normalize_context: bool = False
+    kickoff_trusted_user_id: str = ''
+    kickoff_plugin_id: str = ''
     telegram: TelegramPolicy = TelegramPolicy()
 
 
@@ -41,7 +43,7 @@ def id_list(raw, key, limit):
 def parse_operations(raw):
     fields = ('enabled', 'title_updates', 'jev_enabled', 'archive_enabled',
               'exclusive_archive_writer', 'normalize_metadata', 'normalize_context', 'enrollments', 'publishers',
-              'enroll_parents', 'exclude_threads', 'telegram')
+              'enroll_parents', 'exclude_threads', 'kickoff_trusted_user_id', 'kickoff_plugin_id', 'telegram')
     mapping(raw, fields)
     flags = {key: boolean(raw.get(key, False)) for key in fields[:7]}
     rows = raw.get('enrollments', [])
@@ -71,6 +73,16 @@ def parse_operations(raw):
     excluded = id_list(raw, 'exclude_threads', 512)
     if scopes.keys() & excluded:
         raise ConfigError('Static enrollment overlaps exclude_threads')
+    kickoff_user = raw.get('kickoff_trusted_user_id', '')
+    kickoff_plugin = raw.get('kickoff_plugin_id', '')
+    if kickoff_user:
+        kickoff_user = discord_id(kickoff_user)
+    elif kickoff_user != '':
+        raise ConfigError('kickoff_trusted_user_id must be a Discord ID or empty')
+    if type(kickoff_plugin) is not str or len(kickoff_plugin) > 100:
+        raise ConfigError('kickoff_plugin_id must be a short string')
     return Operations(**flags, scopes=scopes, publishers=dict(publishers),
                       enroll_parents=parents, exclude_threads=excluded,
+                      kickoff_trusted_user_id=kickoff_user,
+                      kickoff_plugin_id=kickoff_plugin,
                       telegram=parse_telegram(raw.get('telegram', {})))
