@@ -1,0 +1,57 @@
+name: check
+# Required check for pull requests: the main branch ruleset requires the `check` job (GitHub Actions).
+# Full suite against the Hermes host commit the README names (synthetic Discord/Telegram peers and model
+# provider, loopback networking only, task-local HOME), plus the wheel build and verification.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+env:
+  # Must match the basis pinned in scripts/test.py and the README.
+  HERMES_HOST_SHA: bf4cf32dc47f72e937ad8f925a365520c8ef5e74
+jobs:
+  check:
+    name: check
+    # ubuntu-24.04, not ubuntu-latest: the moving label jumped to 26.04 (uutils coreutils, missing
+    # setup-python builds). Bump deliberately.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: plugin
+          persist-credentials: false
+      - name: Check out the Hermes Agent host (public, pinned commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NousResearch/hermes-agent
+          ref: ${{ env.HERMES_HOST_SHA }}
+          path: hermes-host
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Host environment from the host lockfile, plus the plugin's own dependencies
+        working-directory: hermes-host
+        run: |
+          # The host lock covers Python 3.14 only; the plugin itself supports 3.11+ (wheel job below).
+          uv sync --frozen --python 3.14 --extra messaging --extra anthropic --group dev
+          uv pip install --python .venv/bin/python 'httpx>=0.28,<0.29' 'PyYAML>=6,<7'
+      - name: Full suite against the host
+        working-directory: plugin
+        run: '"$GITHUB_WORKSPACE/hermes-host/.venv/bin/python" scripts/test.py --host "$GITHUB_WORKSPACE/hermes-host"'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # Lowest supported version (pyproject requires-python).
+          python-version: "3.11"
+      - name: Build and verify the wheel on Python 3.11
+        working-directory: plugin
+        run: |
+          python -m pip install 'setuptools>=68,<83' wheel 'httpx>=0.28,<0.29' 'PyYAML>=6,<7'
+          python scripts/package.py
